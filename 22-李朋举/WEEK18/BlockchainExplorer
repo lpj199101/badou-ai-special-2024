@@ -1,0 +1,205 @@
+import sqlite3
+import json
+from typing import List, Dict, Any
+
+
+class BlockchainExplorer:
+    """区块链浏览器实现"""
+
+    def __init__(self, db_path: str = "blockchain.db"):
+        self.conn = sqlite3.connect(db_path)
+        self.create_tables()
+
+    def create_tables(self):
+        """创建数据库表"""
+        cursor = self.conn.cursor()
+
+        # 区块表
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS blocks (
+            index INTEGER PRIMARY KEY,
+            hash TEXT UNIQUE,
+            prev_hash TEXT,
+            timestamp REAL,
+            nonce INTEGER,
+            merkle_root TEXT,
+            transaction_count INTEGER
+        )
+        ''')
+
+        # 交易表
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS transactions (
+            tx_id TEXT PRIMARY KEY,
+            block_index INTEGER,
+            sender TEXT,
+            recipient TEXT,
+            amount REAL,
+            timestamp REAL,
+            FOREIGN KEY (block_index) REFERENCES blocks(index)
+        )
+        ''')
+
+        # UTXO表
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS utxos (
+            utxo_id TEXT PRIMARY KEY,
+            tx_id TEXT,
+            output_index INTEGER,
+            address TEXT,
+            amount REAL,
+            spent BOOLEAN,
+            FOREIGN KEY (tx_id) REFERENCES transactions(tx_id)
+        )
+        ''')
+
+        self.conn.commit()
+
+    def add_block(self, block: Dict[str, Any]):
+        """添加区块数据"""
+        cursor = self.conn.cursor()
+
+        cursor.execute('''
+        INSERT OR REPLACE INTO blocks 
+        (index, hash, prev_hash, timestamp, nonce, merkle_root, transaction_count)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            block['index'],
+            block['hash'],
+            block['prev_block_hash'],
+            block['timestamp'],
+            block['nonce'],
+            block['merkle_root'],
+            len(block['transactions'])
+        ))
+
+        # 添加交易
+        for tx in block['transactions']:
+            self.add_transaction(tx, block['index'])
+
+        self.conn.commit()
+
+    def add_transaction(self, tx: Dict[str, Any], block_index: int):
+        """添加交易数据"""
+        cursor = self.conn.cursor()
+
+        cursor.execute('''
+        INSERT OR REPLACE INTO transactions
+        (tx_id, block_index, sender, recipient, amount, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ''', (
+            tx['transaction_id'],
+            block_index,
+            tx['sender'],
+            tx['recipient'],
+            tx['amount'],
+            tx['timestamp']
+        ))
+
+        # 添加UTXO
+        # 简化处理：每个交易生成一个UTXO
+        utxo_id = f"{tx['transaction_id']}:0"
+        cursor.execute('''
+        INSERT OR REPLACE INTO utxos
+        (utxo_id, tx_id, output_index, address, amount, spent)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ''', (
+            utxo_id,
+            tx['transaction_id'],
+            0,
+            tx['recipient'],
+            tx['amount'],
+            False
+        ))
+
+    def get_block_by_hash(self, block_hash: str) -> Optional[Dict[str, Any]]:
+        """通过哈希获取区块"""
+        cursor = self.conn.cursor()
+        cursor.execute('SELECT * FROM blocks WHERE hash = ?', (block_hash,))
+        block_data = cursor.fetchone()
+
+        if block_data:
+            return {
+                "index": block_data[0],
+                "hash": block_data[1],
+                "prev_hash": block_data[2],
+                "timestamp": block_data[3],
+                "nonce": block_data[4],
+                "merkle_root": block_data[5],
+                "transaction_count": block_data[6]
+            }
+        return None
+
+    def get_transactions_by_address(self, address: str) -> List[Dict[str, Any]]:
+        """获取地址的所有交易"""
+        cursor = self.conn.cursor()
+
+        # 发送的交易
+        cursor.execute('''
+        SELECT * FROM transactions WHERE sender = ?
+        ''', (address,))
+        sent_tx = cursor.fetchall()
+
+        # 接收的交易
+        cursor.execute('''
+        SELECT * FROM transactions WHERE recipient = ?
+        ''', (address,))
+        received_tx = cursor.fetchall()
+
+        transactions = []
+
+        for tx in sent_tx + received_tx:
+            transactions.append({
+                "tx_id": tx[0],
+                "block_index": tx[1],
+                "sender": tx[2],
+                "recipient": tx[3],
+                "amount": tx[4],
+                "timestamp": tx[5],
+                "type": "sent" if tx[2] == address else "received"
+            })
+
+        return transactions
+
+    def get_address_balance(self, address: str) -> float:
+        """获取地址余额"""
+        cursor = self.conn.cursor()
+        cursor.execute('''
+        SELECT SUM(amount) FROM utxos WHERE address = ? AND spent = 0
+        ''', (address,))
+        result = cursor.fetchone()
+
+        return result[0] if result[0] else 0.0
+
+
+# 使用示例
+explorer = BlockchainExplorer()
+
+# 添加示例区块数据
+sample_block = {
+    "index": 1,
+    "hash": "0000a1b2c3d4e5f6",
+    "prev_block_hash": "0000000000000000",
+    "timestamp": 1735689600.0,
+    "nonce": 123456,
+    "merkle_root": "f9e8d7c6b5a4",
+    "transactions": [
+        {
+            "transaction_id": "tx123456",
+            "sender": "addressA",
+            "recipient": "addressB",
+            "amount": 1.5,
+            "timestamp": 1735689600.0
+        }
+    ]
+}
+
+explorer.add_block(sample_block)
+
+# 查询地址余额
+balance = explorer.get_address_balance("addressB")
+print(f"addressB余额: {balance} BTC")
+
+# 查询交易
+transactions = explorer.get_transactions_by_address("addressB")
+print(f"addressB的交易: {json.dumps(transactions, indent=2)}")

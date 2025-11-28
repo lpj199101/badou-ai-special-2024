@@ -1,0 +1,261 @@
+import hashlib
+import json
+from typing import Dict, List, Set, Optional
+
+'''
+5.比特币核心协议架构
+5.1 UTXO 模型与交易结构设计
+
+比特币采用 UTXO（未花费交易输出）模型，这是与传统账户模型完全不同的设计。在 UTXO 模型中，不存在 "账户余额" 的概念，而是通过未花费的交易输出来表示资产所有权。
+UTXO 模型的核心概念：
+    •交易输出（Output）：包含金额和锁定脚本（ScriptPubKey）
+    •交易输入（Input）：引用之前的 UTXO，并包含解锁脚本（ScriptSig）
+未花费集合：所有未被花费的交易输出构成 UTXO 集合
+UTXO 模型的优势：
+    •并行处理：不同的 UTXO 可以被独立处理，提高了交易处理效率
+    •隐私保护：通过地址重用策略可以提高隐私性
+    •简单性：模型设计简单，易于实现和验证
+    •安全性：通过脚本系统提供灵活的安全控制
+
+5.2 脚本系统与智能合约基础
+比特币的脚本系统是一种基于栈的、非图灵完备的编程语言。脚本的设计目标是简单、安全，避免复杂的逻辑导致的安全漏洞。
+脚本操作码（Opcode）分类：
+    •栈操作：OP_PUSH、OP_DUP、OP_SWAP 等
+    •算术运算：OP_ADD、OP_SUB、OP_MUL 等（部分被禁用）
+    •密码学运算：OP_SHA256、OP_HASH160、OP_CHECKSIG 等
+    •条件判断：OP_IF、OP_ELSE、OP_ENDIF 等
+    •控制流：OP_RETURN、OP_VERIFY 等
+常见的脚本类型：
+1.P2PK（Pay-to-Public-Key）：直接使用公钥锁定
+2.P2PKH（Pay-to-Public-Key-Hash）：使用公钥哈希锁定（最常见）
+3.P2SH（Pay-to-Script-Hash）：使用脚本哈希锁定，支持多重签名等复杂逻辑
+4.多重签名脚本：需要多个签名才能解锁
+P2PKH 脚本的验证流程：
+
+解锁脚本（ScriptSig）: <signature> <public_key>
+锁定脚本（ScriptPubKey）: OP_DUP OP_HASH160 <pubkey_hash> OP_EQUALVERIFY OP_CHECKSIG
+执行过程：
+1. 将signature和public_key压入栈
+2. OP_DUP：复制栈顶元素（public_key）
+3. OP_HASH160：计算public_key的RIPEMD160(SHA256())哈希
+4. 与pubkey_hash比较，必须相等
+5. OP_CHECKSIG：使用public_key验证signature，必须通过
+比特币脚本系统的限制：
+•非图灵完备：不支持循环语句，避免无限循环
+•指令限制：每个脚本最多 201 个操作码
+•栈深度：最多 1000 个元素
+•脚本大小：锁定脚本最多 520 字节，解锁脚本最多 10000 字节
+尽管功能有限，比特币脚本系统通过组合使用可以实现复杂的功能，如：
+•多重签名钱包（需要多个签名）
+•时间锁（在特定时间后才能花费）
+•哈希锁（需要提供正确的哈希原像）
+•原子交换（跨链交易）
+
+5.3 挖矿机制与区块奖励系统
+比特币的挖矿机制是其安全性和去中心化的基础。矿工通过投入算力解决密码学难题来竞争区块生成权，成功挖出区块的矿工获得区块奖励和交易手续费。
+挖矿过程：
+    1.收集内存池中的交易，构建候选区块
+    2.设置区块头信息（版本号、前区块哈希、默克尔根等）
+    3.不断调整 Nonce 值，计算区块哈希
+    4.当哈希值满足难度要求时，广播新区块
+区块奖励机制：
+    •初始奖励：每个区块 50 BTC
+    •减半周期：每 210000 个区块（约 4 年）奖励减半
+    •当前奖励：6.25 BTC（截至 2025 年）
+    •总供应量：2100 万 BTC（预计 2140 年挖完）
+挖矿难度调整：
+    •调整周期：每 2016 个区块（约 14 天）
+    •目标时间：每个区块 10 分钟
+    •调整公式：新难度 = 旧难度 × (实际时间 / 预期时间)
+比特币挖矿的经济模型：
+    •区块奖励递减：激励矿工在早期参与
+    •交易费用递增：随着区块奖励减少，交易费用成为主要收入
+    •算力竞争：确保网络安全性
+截至 2025 年 9 月，比特币全网算力达到 600+ EH/s，挖矿难度为 134.7 万亿(61)。这表明网络的安全性达到了前所未有的高度。
+
+
+5.3 比特币钱包与交易处理系统
+5.3.1 密钥管理与地址生成
+比特币钱包的核心是密钥管理系统。每个用户拥有一对密钥：私钥（秘密保存）和公钥（公开）。私钥通过椭圆曲线乘法生成公钥，公钥通过哈希运算生成地址。
+地址类型：
+    •P2PKH 地址：以 1 开头（如 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa）
+    •P2SH 地址：以 3 开头（如 3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy）
+    •Bech32 地址（SegWit）：以 bc1 开头（如 bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq）
+钱包类型：
+    •单签钱包：只需一个私钥签名
+    •多签钱包：需要多个私钥签名（如 2-of-3）
+    •硬件钱包：私钥存储在硬件设备中，安全性更高
+    •脑钱包：通过记忆短语生成私钥
+    
+5.3.2 交易签名与验证流程
+交易签名是比特币系统的核心安全机制，确保只有资产所有者能够授权交易。签名过程使用私钥对交易数据进行加密，生成数字签名。
+交易验证要点：
+    •签名必须使用正确的私钥
+    •交易输入必须引用有效的 UTXO
+    •交易输出金额不能超过输入金额
+    •脚本执行必须成功（返回 True）
+    •交易必须符合网络规则（如大小限制）
+在实际系统中，还需要考虑：
+    •重放保护：防止交易被重复使用
+    •时间锁：某些交易有时间限制
+    •费用检查：确保交易费用足够
+    •签名哈希类型：支持 SIGHASH_ALL、SIGHASH_NONE 等
+
+5.3.3 交易池管理与内存池机制
+比特币的交易池（内存池）用于暂存尚未被打包进区块的交易。节点在接收到新交易后，会进行一系列验证，然后将有效的交易加入内存池。
+内存池管理的主要功能：
+    •交易验证：检查交易格式、签名、UTXO 有效性等
+    •冲突检测：确保 UTXO 未被其他交易使用
+    •优先级排序：根据交易费用和输入年龄进行排序
+    •空间管理：限制内存池大小，淘汰旧交易
+内存池的实现策略：
+    •基于内存存储：使用字典结构快速查找
+    •索引机制：为每个 UTXO 创建反向索引
+    •清理策略：定期删除已确认或过期的交易
+    •优先级队列：优先打包高费用交易
+在比特币 Core 中，内存池使用CTxMemPool类实现，主要功能包括：
+    •AcceptToMemoryPool：将交易加入内存池
+    •RemoveTransaction：从内存池中移除交易
+    •QueryHashes：查询内存池中的交易哈希
+    •GetTransactions：获取内存池中的所有交易
+内存池的性能优化：
+    •使用布隆过滤器快速判断交易是否存在
+    •按费用率分组，便于区块打包时选择
+    •限制内存使用，防止拒绝服务攻击
+
+
+
+地址A的UTXO集合:
+[UTXO1: tx123:0, 0.5 BTC, 未花费]
+[UTXO2: tx456:1, 0.8 BTC, 未花费]
+[UTXO3: tx789:0, 0.3 BTC, 未花费]
+
+支付1.0 BTC:
+选择 UTXO1 + UTXO2 (总额1.3 BTC)
+    |
+    v
+标记 UTXO1 和 UTXO2 为已花费
+创建找零 UTXO4: txabc:1, 0.3 BTC (地址A)
+创建支付 UTXO5: txabc:0, 1.0 BTC (地址B)
+
+地址A的UTXO集合变为:
+[UTXO3: tx789:0, 0.3 BTC, 未花费]
+[UTXO4: txabc:1, 0.3 BTC, 未花费]
+'''
+
+# UTXO 模型完整实现
+class UTXO:
+    """未花费交易输出"""
+
+    def __init__(self, tx_id: str, output_index: int, address: str, amount: float):
+        self.tx_id = tx_id  # 交易ID
+        self.output_index = output_index  # 输出索引
+        self.address = address  # 所属地址
+        self.amount = amount  # 金额
+        self.spent = False  # 是否已花费
+
+    def to_dict(self) -> Dict[str, any]:
+        return {
+            "tx_id": self.tx_id,
+            "output_index": self.output_index,
+            "address": self.address,
+            "amount": self.amount,
+            "spent": self.spent
+        }
+
+
+class UTXOManager:
+    """UTXO管理器"""
+
+    def __init__(self):
+        self.utxos: Dict[str, List[UTXO]] = {}  # address -> UTXO列表
+        self.spent_utxos: Set[tuple[str, int]] = set()  # (tx_id, output_index)
+
+    def add_utxo(self, utxo: UTXO) -> None:
+        """添加UTXO"""
+        if utxo.address not in self.utxos:
+            self.utxos[utxo.address] = []
+        self.utxos[utxo.address].append(utxo)
+
+    def mark_spent(self, tx_id: str, output_index: int) -> None:
+        """标记UTXO为已花费"""
+        self.spent_utxos.add((tx_id, output_index))
+        # 更新UTXO状态
+        for address_utxos in self.utxos.values():
+            for utxo in address_utxos:
+                if utxo.tx_id == tx_id and utxo.output_index == output_index:
+                    utxo.spent = True
+                    break
+
+    def get_balance(self, address: str) -> float:
+        """获取地址余额"""
+        if address not in self.utxos:
+            return 0.0
+
+        balance = 0.0
+        for utxo in self.utxos[address]:
+            if not utxo.spent:
+                balance += utxo.amount
+
+        return balance
+
+    def select_utxos(self, address: str, amount: float) -> List[UTXO]:
+        """选择UTXO来满足支付金额（硬币选择算法）"""
+        if address not in self.utxos:
+            return []
+
+        available_utxos = [u for u in self.utxos[address] if not u.spent]
+        if not available_utxos:
+            return []
+
+        # 按金额从小到大排序
+        available_utxos.sort(key=lambda x: x.amount)
+
+        # 累积UTXO直到满足金额
+        selected = []
+        total = 0.0
+
+        # 尝试精确匹配
+        for utxo in reversed(available_utxos):
+            if utxo.amount == amount:
+                return [utxo]
+
+        # 累积选择
+        for utxo in available_utxos:
+            selected.append(utxo)
+            total += utxo.amount
+            if total >= amount:
+                break
+
+        return selected if total >= amount else []
+
+
+# 使用示例
+utxo_manager = UTXOManager()
+
+# 创建UTXO
+utxo1 = UTXO("tx123", 0, "addressA", 0.5)
+utxo2 = UTXO("tx456", 1, "addressA", 0.8)
+utxo3 = UTXO("tx789", 0, "addressA", 0.3)
+
+# 添加UTXO
+utxo_manager.add_utxo(utxo1)
+utxo_manager.add_utxo(utxo2)
+utxo_manager.add_utxo(utxo3)
+
+# 获取余额
+balance = utxo_manager.get_balance("addressA")
+print(f"地址A余额: {balance} BTC")
+
+# 选择UTXO支付1.0 BTC
+selected_utxos = utxo_manager.select_utxos("addressA", 1.0)
+print(f"选择的UTXO数量: {len(selected_utxos)}")
+print(f"总金额: {sum(u.amount for u in selected_utxos)} BTC")
+
+# 标记UTXO为已花费
+for utxo in selected_utxos:
+    utxo_manager.mark_spent(utxo.tx_id, utxo.output_index)
+
+# 再次获取余额
+new_balance = utxo_manager.get_balance("addressA")
+print(f"地址A新余额: {new_balance} BTC")
