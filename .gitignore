@@ -1,0 +1,3 @@
+# Keep downloaded YOLO model weights local.
+/22-李朋举/WEEK15/yolo3-tensorflow-master/model_data/darknet53.weights
+/22-李朋举/WEEK15/yolo3-tensorflow-master/model_data/yolov3.weights
