@@ -23,7 +23,6 @@ def function(img):
             emptyImage[i, j] = img[x, y]  # 经过计算后原始图像上的坐标 赋值给 放大图像的坐标
     return emptyImage
 
-
 # cv2.resize(img, (800,800,c),near/bin)  直接调用api
 img = cv2.imread("D:\cv_workspace\picture\lenna.png")  # 读取原图 512X512  shape=(512,512,3)  dtype=unit8
 zoom = function(img)  # 定义function函数实现上采样
