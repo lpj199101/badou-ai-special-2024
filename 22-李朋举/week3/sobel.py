@@ -3,7 +3,12 @@
 
 import cv2
 import numpy as np
- 
+
+'''
+Sobel边缘检测
+Soble更强调了和边缘相邻的像素点对边缘的影响。
+
+'''
 img = cv2.imread("D:\cv_workspace\picture\lenna.png", 0)
 '''
 Sobel函数求完导数后会有负值，还有会大于255的值。
