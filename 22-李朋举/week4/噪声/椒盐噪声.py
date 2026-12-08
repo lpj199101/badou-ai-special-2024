@@ -3,7 +3,15 @@ import cv2
 from numpy import shape
 import random
 
-
+'''
+椒盐噪声
+给一副数字图像加上椒盐噪声的处理顺序：
+    1. 指定信噪比 SNR（信号和噪声所占比例），其取值范围在 [0, 1] 之间
+    2. 计算总像素数目 SP，得到要加噪的像素数目 NP = SP * SNR
+    3. 随机获取要加噪的每个像素位置 P（i, j）
+    4. 指定像素值为 255 或者 0。
+    5. 重复 3, 4 两个步骤完成所有 NP 个像素的加噪
+'''
 def fun1(src, percetage):
     NoiseImg = src    # 可以指定区域进行加噪
     NoiseNum = int(percetage * src.shape[0] * src.shape[1])  # 需要加噪的像素数目 NP=SP(总数)*SNR(信噪比)
