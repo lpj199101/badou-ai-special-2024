@@ -13,6 +13,14 @@ def GaussianNoise(src, means, sigma, percetage):
             range(start, stop, step) -> range(初值, 终值, 步长)
             比如：range(6)  返回从0到6（不包括6）的一系列数字范围，步长为1，如下所示：0,1,2,3,4,5
     random.randint生成随机整数
+    
+    步骤：
+        a. 输入参数 sigma 和 mean
+        b. 生成高斯随机数
+        d. 根据输入像素计算出输出像素
+        e. 重新将像素值放缩在 [0 ~ 255] 之间
+        f. 循环所有像素
+        g. 输出图像
     '''
     for i in range(NoiseNum):  # 循环处理NoiseNum个像素点
         # 每次取一个随机点: NoiseImg[randX, randY]
