@@ -18,7 +18,7 @@ print(type(name))
 '''
 age = 25
 print(type(age))
-
+6
 '''
 1.3 格式化输入输出, %s是占位符号, 后面跟上实际值 %name
     %s输出字符串
